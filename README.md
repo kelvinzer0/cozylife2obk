@@ -9,8 +9,10 @@ turn it into an **OpenBeken (OBK)** pin report.
 
 ## Why?
 
-CozyLife firmware is not Tuya SmartLife, and its storage format has not been
-reverse engineered yet. What is known so far:
+CozyLife firmware is not Tuya SmartLife. A full 2 MiB flash dump has been
+analyzed: the hardware pins are not stored as JSON, they are embedded in the
+application code as Thumb patterns (a `.data` pin table plus a stack metering
+struct). What is known so far:
 
 - `readResult_LN882H_ROM_*.bin` from the flasher is the on-chip **boot ROM**,
   not the application firmware;
@@ -19,9 +21,8 @@ reverse engineered yet. What is known so far:
 - the OpenBeken config sector for LN882H is **`0x1FF000`**;
 - OpenBeken LN882H GPIO indices: `A0..A15 = 0..15`, `B0..B9 = 16..25`.
 
-This tool builds the analysis pipeline now, so that once a full flash dump is
-available, a CozyLife-specific parser can be added and immediately produce a
-report.
+Two tools cover this: `cozylife2obk.py` (generic JSON/key-value reports) and
+`dump_to_obk_template.py` (pattern-based extraction from a full flash dump).
 
 ## Features
 
@@ -37,6 +38,8 @@ report.
   - `vi_pin` -> `BL0937_CF1`
   - `sel_pin_pin` / `sel_pin_lv` -> `BL0937_SEL` / `BL0937_SEL_n`
 - Writes `report.json`, `report.txt`, and `obk.txt` (OpenBeken console commands).
+- Pattern-based extractor (`dump_to_obk_template.py`) recovers CozyLife pins
+  directly from Thumb code patterns and emits an OpenBeken device template.
 - Sensitive fields (keys, tokens, passwords, SSIDs, UUIDs) are never copied to
   the report.
 
@@ -54,6 +57,9 @@ python3 cozylife2obk.py storage.json -o report
 
 cat report/report.txt
 cat report/obk.txt
+
+# or extract a CozyLife device template directly from a full flash dump
+python3 dump_to_obk_template.py readResult_LN882H_QIO_xxx.bin -o template.json
 ```
 
 Install it as a command (optional):
@@ -171,9 +177,10 @@ Notes:
 
 ```text
 cozylife2obk.py                 CLI converter
- dump_to_obk_template.py       pattern-based template extractor
+dump_to_obk_template.py       pattern-based template extractor
 issue_dump.py                   issue-attachment downloader/validator
 tests/test_cozylife2obk.py      parser + mapping tests
+tests/test_dump_to_template.py  pattern extractor tests
 tests/test_issue_dump.py        URL/zip safety tests
 .github/workflows/tests.yml     unit test CI
 .github/workflows/analyze-firmware.yml  issue-triggered analysis
@@ -193,10 +200,11 @@ No external dependencies; Python 3.10+ is enough.
 - [x] Scan JSON / bare key-value blobs from binaries.
 - [x] Basic pin mapping + JSON/text report + OBK commands.
 - [x] Issue-driven CI analysis.
-- [ ] Full CozyLife LN882H flash dump (2 MiB).
-- [ ] CozyLife storage-format parser.
-- [ ] GPIO / peripheral init-table extraction from the application firmware.
-- [ ] CozyLife device profiles and physical validation.
+- [x] Full CozyLife LN882H flash dump (2 MiB) obtained and analyzed
+  (kept local - it contains WiFi/cloud credentials).
+- [x] EasyFlash KV extraction (`dh_pid` and friends) in the template extractor.
+- [x] GPIO / metering pin extraction from Thumb patterns in the firmware.
+- [ ] Physical validation of the relay/LED assignment on a real device.
 - [ ] Inject OpenBeken config into sector `0x1FF000`.
 
 ## Security

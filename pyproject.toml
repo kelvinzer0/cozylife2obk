@@ -47,4 +47,4 @@ Issues = "https://github.com/kelvinzer0/cozylife2obk/issues"
 cozylife2obk = "cozylife2obk:main"
 
 [tool.setuptools]
-py-modules = ["cozylife2obk", "issue_dump"]
+py-modules = ["cozylife2obk", "issue_dump", "dump_to_obk_template"]
