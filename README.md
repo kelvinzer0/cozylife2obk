@@ -132,10 +132,46 @@ SetPinRole 24 BL0937_SEL
 }
 ```
 
+## Pattern-based template extractor
+
+`dump_to_obk_template.py` searches a full flash dump for the Thumb patterns
+that embed the pin configuration, and writes an OpenBeken device template
+JSON (the format used by device template lists):
+
+```bash
+python3 dump_to_obk_template.py readResult_LN882H_QIO_xxx.bin -o template.json
+python3 dump_to_obk_template.py readResult_LN882H_QIO_xxx.zip -o template.json
+```
+
+Example output for the CozyLife plug (PID `2MWESf`):
+
+```text
+  A6 (pin  6) -> LED_n;1
+  A7 (pin  7) -> Btn;1
+  B3 (pin 19) -> Rel;1
+  B4 (pin 20) -> BL0937CF;0
+  B5 (pin 21) -> BL0937CF1;0
+  B6 (pin 22) -> BL0937SEL;0
+```
+
+Notes:
+
+- Input must be a full flash dump (`.bin` or `.zip` containing one). Boot-ROM
+  only dumps are rejected.
+- The switch pattern reads `{relay, relay_high, led, led_high, button}` from
+  the `.data` image; the metering pattern reads `{kind, CF, CF1, SEL}` from a
+  stack struct (`kind` 1 = BL0937, 0 = HLW8012).
+- Voltage/current/power metering therefore comes from the BL0937 pulse pins,
+  not from an ADC pin. Calibrate afterwards with `VoltageSet`/`CurrentSet`/
+  `PowerSet` in OpenBeken.
+- Tested on a single-relay CozyLife plug firmware (PID `2MWESf`). Other
+  firmwares may not match these patterns.
+
 ## Repository layout
 
 ```text
 cozylife2obk.py                 CLI converter
+ dump_to_obk_template.py       pattern-based template extractor
 issue_dump.py                   issue-attachment downloader/validator
 tests/test_cozylife2obk.py      parser + mapping tests
 tests/test_issue_dump.py        URL/zip safety tests
