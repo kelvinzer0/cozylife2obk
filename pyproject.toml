@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cozylife2obk"
+version = "0.1.0"
+description = "Extract CozyLife/LN882H firmware configuration and generate OpenBeken pin reports"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "kelvinzer0" }]
+keywords = [
+  "cozylife",
+  "openbeken",
+  "ln882h",
+  "ln882hk",
+  "bk7231n",
+  "firmware-analysis",
+  "reverse-engineering",
+  "smart-home",
+  "iot",
+  "pinout",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Software Development :: Embedded Systems",
+  "Topic :: System :: Hardware",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/kelvinzer0/cozylife2obk"
+Repository = "https://github.com/kelvinzer0/cozylife2obk"
+Issues = "https://github.com/kelvinzer0/cozylife2obk/issues"
+
+[project.scripts]
+cozylife2obk = "cozylife2obk:main"
+
+[tool.setuptools]
+py-modules = ["cozylife2obk", "issue_dump"]

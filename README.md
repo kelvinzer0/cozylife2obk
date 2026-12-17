@@ -1,60 +1,123 @@
 # cozylife2obk
 
-Alat bantu untuk mengekstrak konfigurasi hardware dari dump firmware
-CozyLife/LN882H dan mengubahnya menjadi report + konfigurasi OpenBeken.
+[![tests](https://github.com/kelvinzer0/cozylife2obk/actions/workflows/tests.yml/badge.svg)](https://github.com/kelvinzer0/cozylife2obk/actions/workflows/tests.yml)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
 
-> **Status: alpha / analysis engine.**
-> Format storage CozyLife belum di-reverse engineer. Yang sudah berfungsi:
-> ekstraksi blob JSON dan `{key:value}` dari dump binary, normalisasi pin yang
-> sudah dikenal (relay, tombol, LED, BL0937), report JSON/teks, dan perintah
-> OpenBeken. Parser spesifik CozyLife bisa ditambahkan setelah ada dump flash
-> penuh 2 MiB.
+Extract hardware configuration from **CozyLife / LN882H** firmware dumps and
+turn it into an **OpenBeken (OBK)** pin report.
 
-## Kenapa belum bisa langsung mem-parse CozyLife?
+## Why?
 
-File `readResult_LN882H_ROM_*.bin` dari GUI flasher adalah **boot ROM**
-(on-chip), bukan firmware aplikasi. Konfigurasi produk (relay, tombol, LED,
-metering) ada di **flash 2 MiB**. Tanpa dump flash penuh, mapping hardware
-CozyLife tidak bisa ditentukan secara pasti.
+CozyLife firmware is not Tuya SmartLife, and its storage format has not been
+reverse engineered yet. What is known so far:
 
-## Fitur
+- `readResult_LN882H_ROM_*.bin` from the flasher is the on-chip **boot ROM**,
+  not the application firmware;
+- product configuration (relay, button, LED, metering) lives in the **2 MiB
+  flash**;
+- the OpenBeken config sector for LN882H is **`0x1FF000`**;
+- OpenBeken LN882H GPIO indices: `A0..A15 = 0..15`, `B0..B9 = 16..25`.
 
-- Input dump `.bin` atau JSON storage yang sudah diekstrak.
-- Scan otomatis blob JSON dan format Tuya-style `{a:1,b:2}` di dalam binary.
-- Mapping pin yang dikenal:
+This tool builds the analysis pipeline now, so that once a full flash dump is
+available, a CozyLife-specific parser can be added and immediately produce a
+report.
+
+## Features
+
+- Accepts a `.bin` firmware dump or an extracted JSON storage blob.
+- Scans binaries for embedded JSON and `{a:1,b:2}` key-value blobs.
+- Maps known pins:
   - `rl1_pin` / `rl1_lv` -> `Relay` / `Relay_n` (channel 1)
   - `bt1_pin` / `bt1_lv` -> `Button` / `Button_n` (channel 1)
   - `netled1_pin` / `netled1_lv` -> `LED_WIFI` / `LED_WIFI_n`
   - `ele_pin` -> `BL0937_CF`
   - `vi_pin` -> `BL0937_CF1`
   - `sel_pin_pin` / `sel_pin_lv` -> `BL0937_SEL` / `BL0937_SEL_n`
-- Report JSON, report teks, dan `obk.txt` berisi perintah console OpenBeken.
-- Field sensitif (key, token, password, SSID, UUID) tidak dimasukkan ke report.
+- Writes `report.json`, `report.txt`, and `obk.txt` (OpenBeken console commands).
+- Sensitive fields (keys, tokens, passwords, SSIDs, UUIDs) are never copied to
+  the report.
 
-## Pemakaian
+## Quick start
 
 ```bash
-# dump binary
-python3 cozylife2obk.py cozylife-ln/ln-stock.bin -o cozylife-ln/report
+git clone https://github.com/kelvinzer0/cozylife2obk
+cd cozylife2obk
 
-# JSON storage hasil ekstraksi
-python3 cozylife2obk.py storage.json -o cozylife-ln/report
+# analyze a binary dump
+python3 cozylife2obk.py firmware.bin -o report
 
-# lihat hasil
-cat cozylife-ln/report/report.txt
-cat cozylife-ln/report/obk.txt
+# or an already extracted JSON storage blob
+python3 cozylife2obk.py storage.json -o report
+
+cat report/report.txt
+cat report/obk.txt
 ```
 
-Exit code: `0` jika config ditemukan, `2` jika tidak ada config yang dikenal.
+Install it as a command (optional):
 
-## Output
+```bash
+pipx install .
+cozylife2obk firmware.bin -o report
+```
 
-`report.json` berisi:
+Exit code: `0` when a configuration was found, `2` when no known config was
+detected.
+
+## Automatic analysis from a GitHub issue (CI)
+
+The repository ships `.github/workflows/analyze-firmware.yml`:
+
+1. Open a new issue with the **Firmware dump analysis** template.
+2. Attach a firmware dump (`.bin`, `.json`, `.dump`, `.fw`, `.img`, or `.zip`).
+3. GitHub Actions downloads the attachment, runs `cozylife2obk`, and replies to
+   the issue with the report and OpenBeken commands.
+
+CI does not keep the firmware; it is only processed on an ephemeral runner.
+Limits: 32 MiB download, 64 MiB / 32 members for zip files, 10 minute job
+timeout. Do not attach a dump containing credentials you want to keep private.
+
+## Supported input
+
+| Input | Supported | Notes |
+|---|---|---|
+| `.bin` / `.dump` / `.fw` / `.img` | yes | scans embedded JSON and `{key:value}` |
+| `.json` | yes | already extracted storage |
+| `.zip` | yes (via CI) | extracted safely, path traversal rejected |
+
+## Example report
+
+```text
+Device configuration, as extracted from CozyLife:
+- Relay on P26 (channel 1)  [Relay]
+- Button on P10 (channel 1)  [Button]
+- Wifi Led on P8  [LED_WIFI_n]
+- Bl0937 Cf on P7  [BL0937_CF]
+- Bl0937 Cf1 on P6  [BL0937_CF1]
+- Bl0937 Sel on P24  [BL0937_SEL]
+Device seems to be using CB2S module, which is using BK7231N.
+Device internal platform - BK7231N, equals BK7231N.
+And the CozyLife section starts at 1916929 (0x1d4001)
+
+OpenBeken commands:
+SetPinRole 26 Relay
+SetPinChannel 26 1
+SetPinRole 10 Button
+SetPinChannel 10 1
+SetPinRole 8 LED_WIFI_n
+SetPinRole 7 BL0937_CF
+SetPinRole 6 BL0937_CF1
+SetPinRole 24 BL0937_SEL
+```
+
+## JSON output
+
+`report.json` looks like this:
 
 ```json
 {
   "tool": {"name": "cozylife2obk", "version": "0.1.0"},
-  "source": {"path": "...", "size": 2097152, "sha256": "..."},
+  "source": {"path": "firmware.bin", "size": 2097152, "sha256": "..."},
   "status": "ok",
   "device": {"module": "CB2S", "platform": "BK7231N", "firmware": "1.0.7"},
   "config": {"rl1_pin": 26, "bt1_pin": 10},
@@ -67,34 +130,42 @@ Exit code: `0` jika config ditemukan, `2` jika tidak ada config yang dikenal.
 }
 ```
 
-`report.txt` meniru gaya report flasher:
+## Repository layout
 
 ```text
-Device configuration, as extracted from CozyLife:
-- Relay on P26 (channel 1)  [Relay]
-- Button on P10 (channel 1)  [Button]
-Device seems to be using CB2S module, which is using BK7231N.
-Device internal platform - BK7231N, equals BK7231N.
-And the CozyLife section starts at 1916929 (0x1d4001)
+cozylife2obk.py                 CLI converter
+issue_dump.py                   issue-attachment downloader/validator
+tests/test_cozylife2obk.py      parser + mapping tests
+tests/test_issue_dump.py        URL/zip safety tests
+.github/workflows/tests.yml     unit test CI
+.github/workflows/analyze-firmware.yml  issue-triggered analysis
+.github/ISSUE_TEMPLATE/         firmware upload template
 ```
 
-## Test
+## Development
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-## Roadmap
+No external dependencies; Python 3.10+ is enough.
 
-- [ ] Dump flash penuh CozyLife LN882H (2 MiB).
-- [ ] Identifikasi format storage CozyLife (JSON, KV, EasyFlash, dsb).
-- [ ] Ekstraksi tabel GPIO / init peripheral dari firmware app.
-- [ ] Profil perangkat CozyLife (relay, tombol, LED, metering).
-- [ ] Validasi mapping dengan test fisik.
-- [ ] Inject config OpenBeken ke sector `0x1FF000` (LN882H).
+## Status & roadmap
 
-## Keamanan
+- [x] Scan JSON / bare key-value blobs from binaries.
+- [x] Basic pin mapping + JSON/text report + OBK commands.
+- [x] Issue-driven CI analysis.
+- [ ] Full CozyLife LN882H flash dump (2 MiB).
+- [ ] CozyLife storage-format parser.
+- [ ] GPIO / peripheral init-table extraction from the application firmware.
+- [ ] CozyLife device profiles and physical validation.
+- [ ] Inject OpenBeken config into sector `0x1FF000`.
 
-Dump firmware mentah bisa berisi kredensial cloud (UUID, PSK, token, WiFi).
-Tool ini hanya menulis field yang aman ke report, tetapi **jangan publikasikan
-dump mentahnya**.
+## Security
+
+See [SECURITY.md](SECURITY.md). In short: raw dumps may contain cloud
+credentials; this tool redacts its report, but do not publish the raw dump.
+
+## License
+
+MIT - see [LICENSE](LICENSE).

@@ -1,0 +1,46 @@
+name: Firmware dump analysis
+description: Attach a CozyLife/LN882H firmware dump and receive an automatic OpenBeken report.
+title: "[FW] "
+labels: ["firmware-dump"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **How it works:** attach a firmware dump below. GitHub Actions will download it,
+        run `cozylife2obk`, and reply in this issue with the extracted configuration and
+        OpenBeken pin commands.
+
+        **Do not paste cloud keys, tokens or WiFi passwords.** Prefer a full flash dump
+        (2 MiB for LN882H), not only the boot ROM.
+
+  - type: input
+    id: device
+    attributes:
+      label: Device / module
+      description: Brand, model and module marking if known (e.g. CozyLife plug, LN-02, WL2S).
+      placeholder: CozyLife smart plug / LN-02
+    validations:
+      required: true
+
+  - type: textarea
+    id: dump
+    attributes:
+      label: Firmware dump
+      description: Drag & drop a `.bin`, `.json`, `.dump`, `.fw`, `.img` or `.zip` file here.
+      placeholder: https://github.com/user-attachments/files/...
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: How was it dumped, and what is the offset/size? Was it a full flash or only ROM?
+
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I own this device, and the dump does not contain secrets I want to keep private.
+          required: true
