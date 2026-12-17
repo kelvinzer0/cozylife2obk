@@ -26,6 +26,8 @@ report.
 ## Features
 
 - Accepts a `.bin` firmware dump or an extracted JSON storage blob.
+- Detects boot-ROM-only dumps and explains what can and cannot be extracted
+  from them (instead of a bare "no config found").
 - Scans binaries for embedded JSON and `{a:1,b:2}` key-value blobs.
 - Maps known pins:
   - `rl1_pin` / `rl1_lv` -> `Relay` / `Relay_n` (channel 1)

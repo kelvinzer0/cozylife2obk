@@ -64,7 +64,24 @@ class CozyLife2ObkTests(unittest.TestCase):
         self.assertEqual(len(report["pins"]), 6)
 
     def test_no_config_found(self):
-        report = c2o.analyze(bytes(range(256)) * 8, "boot-rom.bin")
+        report = c2o.analyze(bytes(range(256)) * 8, "random.bin")
+        self.assertEqual(report["status"], "no_config_found")
+
+    def test_rom_only_detection(self):
+        data = bytearray(0x20000)
+        data[0:4] = (0x20040000).to_bytes(4, "little")
+        data[4:8] = (0x101).to_bytes(4, "little")
+        data[0x200:0x210] = b"version\x00reboot\x00"
+        report = c2o.analyze(bytes(data), "boot-rom.bin")
+        self.assertEqual(report["status"], "rom_only")
+        self.assertEqual(report["rom"]["kind"], "arm-cortex-m-boot-rom")
+
+    def test_large_dump_not_misdetected_as_rom(self):
+        data = bytearray(0x200000)
+        data[0:4] = (0x20040000).to_bytes(4, "little")
+        data[4:8] = (0x101).to_bytes(4, "little")
+        data[0x200:0x210] = b"version\x00reboot\x00"
+        report = c2o.analyze(bytes(data), "full-dump.bin")
         self.assertEqual(report["status"], "no_config_found")
 
     def test_polarity(self):

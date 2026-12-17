@@ -311,6 +311,30 @@ def candidate_keys(candidate: dict[str, Any]) -> list[str]:
     return keys
 
 
+def detect_rom(data: bytes) -> dict[str, Any] | None:
+    """Heuristic for a small ARM Cortex-M boot ROM image (e.g. LN882H)."""
+    if len(data) < 8 or len(data) > 0x40000:
+        return None
+    initial_sp = int.from_bytes(data[0:4], "little")
+    reset = int.from_bytes(data[4:8], "little")
+    if not (0x20000000 <= initial_sp <= 0x20080000):
+        return None
+    if not (reset & 1) or reset >= len(data):
+        return None
+    markers = [marker.decode() for marker in (b"version", b"reboot", b"boot") if marker in data]
+    if len(markers) < 2:
+        return None
+    return {
+        "kind": "arm-cortex-m-boot-rom",
+        "size": len(data),
+        "initial_sp": hex(initial_sp),
+        "reset_vector": hex(reset),
+        "markers": markers,
+        "note": "Boot ROM contains chip, boot protocol and flash-driver code, "
+        "not product pin mapping.",
+    }
+
+
 def analyze(data: bytes, source: str, min_json_size: int = 32) -> dict[str, Any]:
     if source.lower().endswith(".json"):
         try:
@@ -352,6 +376,19 @@ def analyze(data: bytes, source: str, min_json_size: int = 32) -> dict[str, Any]
     ]
 
     if best is None or best_param is None:
+        rom = detect_rom(data)
+        if rom is not None:
+            return {
+                "tool": {"name": "cozylife2obk", "version": VERSION},
+                "source": {"path": source, "size": len(data), "sha256": sha256(data)},
+                "status": "rom_only",
+                "rom": rom,
+                "evidence": evidence,
+                "warnings": [
+                    "Input looks like a boot ROM, not the application firmware. "
+                    "Relay/button/LED/metering mapping lives in the 2 MiB flash dump."
+                ],
+            }
         return {
             "tool": {"name": "cozylife2obk", "version": VERSION},
             "source": {"path": source, "size": len(data), "sha256": sha256(data)},
@@ -410,6 +447,19 @@ def analyze(data: bytes, source: str, min_json_size: int = 32) -> dict[str, Any]
 
 def format_report(report: dict[str, Any]) -> str:
     lines: list[str] = []
+    if report.get("status") == "rom_only":
+        rom = report["rom"]
+        lines.append("Input detected as a boot ROM, not the application firmware.")
+        lines.append(f"- kind: {rom['kind']}")
+        lines.append(f"- size: {rom['size']} bytes")
+        lines.append(f"- initial SP: {rom['initial_sp']}")
+        lines.append(f"- reset vector: {rom['reset_vector']}")
+        lines.append(f"- markers: {', '.join(rom['markers'])}")
+        lines.append("")
+        lines.append("What can be read from ROM: chip info, boot/download protocol, flash driver.")
+        lines.append("What is NOT in ROM: relay/button/LED/metering mapping (that is in the 2 MiB flash).")
+        lines.append("Please attach a full 2 MiB flash dump for hardware mapping.")
+        return "\n".join(lines) + "\n"
     if report.get("status") != "ok":
         lines.append("Device configuration could not be extracted.")
         lines.append(f"Status: {report.get('status')}")
