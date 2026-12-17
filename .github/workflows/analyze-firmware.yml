@@ -47,7 +47,7 @@ jobs:
           cat "$RUNNER_TEMP/template.txt" || true
 
       - name: Post report
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
@@ -119,11 +119,39 @@ jobs:
           ]
           (tmp / "comment.md").write_text("\n".join(lines), encoding="utf-8")
           PY
-          gh issue comment "$ISSUE_NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          repo = os.environ["GITHUB_REPOSITORY"]
+          issue = os.environ["ISSUE_NUMBER"]
+          body = (tmp / "comment.md").read_text(encoding="utf-8")
+          payload = tmp / "comment-payload.json"
+          payload.write_text(json.dumps({"body": body}), encoding="utf-8")
+          jq = '[.[] | select(.body | contains("<!-- cozylife2obk-ci -->")) | .id][0] // empty'
+          out = subprocess.run(
+              ["gh", "api", f"repos/{repo}/issues/{issue}/comments", "--paginate", "--jq", jq],
+              capture_output=True, text=True, check=False,
+          )
+          existing = out.stdout.strip().splitlines()
+          existing_id = existing[0].strip() if existing else ""
+          if existing_id:
+              subprocess.run(
+                  ["gh", "api", "-X", "PATCH", f"repos/{repo}/issues/comments/{existing_id}", "--input", str(payload)],
+                  check=True,
+              )
+              print(f"Updated existing CI comment {existing_id}")
+          else:
+              subprocess.run(["gh", "issue", "comment", issue, "--body-file", str(tmp / "comment.md")], check=True)
+              print("Created CI comment")
+          PY
 
       - name: Cleanup
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/firmware.bin" "$RUNNER_TEMP/report" \
-            "$RUNNER_TEMP/template.json" "$RUNNER_TEMP/template.txt" \
+            "$RUNNER_TEMP/template.json" "$RUNNER_TEMP/template.txt" "$RUNNER_TEMP/comment-payload.json" \
             "$RUNNER_TEMP/issue-body.md" "$RUNNER_TEMP/comment.md"
