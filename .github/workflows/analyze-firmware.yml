@@ -102,13 +102,13 @@ jobs:
               lines.append("```")
               lines.append("</details>")
               lines.append("")
-              lines.append("Generic parser report:")
-              lines.append("")
 
-          if report.is_file():
+          if template:
+              pass  # pattern extraction succeeded; skip generic report
+          elif report.is_file():
               text = report.read_text(encoding="utf-8", errors="replace").replace("```", "'''")
               lines += ["```text", text[:50000], "```"]
-          elif not template:
+          else:
               lines += [
                   "Analysis could not run. Make sure the issue contains an attachment URL "
                   "ending in `.bin`, `.json`, `.dump`, `.fw`, `.img` or `.zip`.",
