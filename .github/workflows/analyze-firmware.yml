@@ -43,6 +43,8 @@ jobs:
       - name: Analyze firmware
         run: |
           python3 cozylife2obk.py "$RUNNER_TEMP/firmware.bin" -o "$RUNNER_TEMP/report" || true
+          python3 dump_to_obk_template.py "$RUNNER_TEMP/firmware.bin" -o "$RUNNER_TEMP/template.json" > "$RUNNER_TEMP/template.txt" 2>&1 || true
+          cat "$RUNNER_TEMP/template.txt" || true
 
       - name: Post report
         if: always()
@@ -52,12 +54,17 @@ jobs:
         run: |
           python3 - <<'PY'
           import hashlib
+          import json
           import os
           from pathlib import Path
+
+          def pin_name(n):
+              return f"A{n}" if n < 16 else f"B{n - 16}"
 
           tmp = Path(os.environ["RUNNER_TEMP"])
           firmware = tmp / "firmware.bin"
           report = tmp / "report" / "report.txt"
+          template_file = tmp / "template.json"
           lines = [
               "<!-- cozylife2obk-ci -->",
               "Thanks! Here is the automatic analysis:",
@@ -72,10 +79,36 @@ jobs:
           else:
               lines.append("- firmware file could not be downloaded")
           lines.append("")
+
+          template = None
+          if template_file.is_file():
+              try:
+                  template = json.loads(template_file.read_text(encoding="utf-8"))
+              except (OSError, ValueError):
+                  template = None
+
+          if template:
+              lines.append("Device configuration (pattern-based CozyLife extraction):")
+              for pin, role in sorted(template.get("pins", {}).items(), key=lambda kv: int(kv[0])):
+                  lines.append(f"- {pin_name(int(pin)):>4} (pin {int(pin):>2}) -> {role}")
+              if template.get("command"):
+                  lines.append(f"- command: `{template['command']}`")
+              lines.append(f"- PID/model: `{template.get('model', 'unknown')}`")
+              lines.append("")
+              lines.append("<details><summary>OpenBeken template JSON</summary>")
+              lines.append("")
+              lines.append("```json")
+              lines.append(json.dumps(template, indent=2)[:20000])
+              lines.append("```")
+              lines.append("</details>")
+              lines.append("")
+              lines.append("Generic parser report:")
+              lines.append("")
+
           if report.is_file():
               text = report.read_text(encoding="utf-8", errors="replace").replace("```", "'''")
               lines += ["```text", text[:50000], "```"]
-          else:
+          elif not template:
               lines += [
                   "Analysis could not run. Make sure the issue contains an attachment URL "
                   "ending in `.bin`, `.json`, `.dump`, `.fw`, `.img` or `.zip`.",
@@ -92,4 +125,5 @@ jobs:
         if: always()
         run: |
           rm -rf "$RUNNER_TEMP/firmware.bin" "$RUNNER_TEMP/report" \
+            "$RUNNER_TEMP/template.json" "$RUNNER_TEMP/template.txt" \
             "$RUNNER_TEMP/issue-body.md" "$RUNNER_TEMP/comment.md"
